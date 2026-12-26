@@ -1,0 +1,11 @@
+[project]
+name = "coursestate-template"
+version = "1.0.0"
+description = "Plain-file IT teaching and coding-lab authoring template with starter/solution parity, answer-key leak prevention, and timing-budget verifiers."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
