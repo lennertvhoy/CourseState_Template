@@ -134,3 +134,35 @@ def test_fault_student_pii_email_rejected(tmp_path: Path):
     rc, res = _run_json(VERIFY_COURSE, repo)
     assert rc == 1
     assert any(e["code"] == "STUDENT_PII_DETECTED" for e in res["errors"])
+
+
+def test_renamed_solution_in_handout_rejected(tmp_path: Path):
+    repo = _copy_repo(tmp_path)
+    lab = repo / "labs" / "lab01_subnet_check"
+    shutil.copy2(lab / "solution" / "subnet_check.py", lab / "student" / "notes.txt")
+
+    rc, res = _run_json(VERIFY_COURSE, repo)
+    assert rc == 1
+    assert any(e["code"] == "IDENTICAL_STARTER_SOLUTION_LEAK" for e in res["errors"])
+
+
+def test_invalid_lab_cannot_pass_parity_without_running(tmp_path: Path):
+    repo = _copy_repo(tmp_path)
+    labs = repo / "state" / "labs.yaml"
+    for content in ("labs: [null]", "labs: [{}]", "labs: ["):
+        labs.write_text(content, encoding="utf-8")
+        rc, res = _run_json(VERIFY_PARITY, repo)
+        assert rc == 1
+        assert res["errors"] and not res["ok"]
+
+
+def test_exact_session_budget_with_buffer_allowed(tmp_path: Path):
+    repo = _copy_repo(tmp_path)
+    cur = repo / "state" / "curriculum.yaml"
+    doc = yaml.safe_load(cur.read_text(encoding="utf-8"))
+    doc["buffer_minutes"] = 20
+    cur.write_text(yaml.safe_dump(doc), encoding="utf-8")
+
+    rc, res = _run_json(VERIFY_COURSE, repo)
+    assert rc == 0, res
+    assert res["summary"]["scheduled_minutes"] == 160

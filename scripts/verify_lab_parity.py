@@ -20,7 +20,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import yaml
+from verify_course import _load_yaml, _safe_child
 
 
 def _run_grader_in_isolation(code_dir: Path, grader_file: Path) -> tuple[int, str]:
@@ -65,8 +65,10 @@ def verify_lab_parity(root: Path) -> dict[str, Any]:
             "errors": [{"code": "MISSING_LABS_YAML", "lab_id": "*", "message": "state/labs.yaml not found."}],
         }
 
-    doc = yaml.safe_load(labs_path.read_text(encoding="utf-8")) or {}
-    labs = doc.get("labs") or []
+    doc = _load_yaml(labs_path, "state/labs.yaml", errors)
+    if doc is None:
+        return {"ok": False, "root": str(root), "labs": [], "errors": errors}
+    labs = doc.get("labs")
     if not isinstance(labs, list) or not labs:
         return {
             "ok": False,
@@ -75,15 +77,20 @@ def verify_lab_parity(root: Path) -> dict[str, Any]:
             "errors": [{"code": "NO_LABS", "lab_id": "*", "message": "No labs defined in state/labs.yaml."}],
         }
 
-    for lab in labs:
+    for idx, lab in enumerate(labs):
         if not isinstance(lab, dict):
+            errors.append({"code": "INVALID_LAB_ENTRY", "lab_id": str(idx), "message": f"labs[{idx}] must be a mapping."})
             continue
         lid = str(lab.get("id") or "<unnamed>")
-        starter_dir = (root / str(lab.get("starter_dir", ""))).resolve()
-        solution_dir = (root / str(lab.get("solution_dir", ""))).resolve()
-        grader_file = (root / str(lab.get("hidden_grader", ""))).resolve()
+        starter_dir = _safe_child(root, lab.get("starter_dir"))
+        solution_dir = _safe_child(root, lab.get("solution_dir"))
+        grader_file = _safe_child(root, lab.get("hidden_grader"))
 
-        if not starter_dir.is_dir() or not solution_dir.is_dir() or not grader_file.is_file():
+        if (
+            starter_dir in (None, root) or not starter_dir.is_dir()
+            or solution_dir in (None, root) or not solution_dir.is_dir()
+            or grader_file is None or not grader_file.is_file()
+        ):
             errors.append(
                 {
                     "code": "MISSING_LAB_PATHS",

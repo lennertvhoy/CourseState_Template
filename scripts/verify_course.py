@@ -288,6 +288,11 @@ def verify_course(root: Path) -> dict[str, Any]:
                     errors.append({"code": "MISSING_HIDDEN_GRADER", "path": "state/labs.yaml", "message": f"Lab `{lid}` hidden_grader missing: {lab.get('hidden_grader')}"})
 
                 if starter_dir and starter_dir.is_dir() and solution_dir and solution_dir.is_dir():
+                    # A renamed copy of a Python answer is still an answer.
+                    solution_hashes = {
+                        _sha256(p) for p in solution_dir.rglob("*.py")
+                        if p.is_file() and not p.is_symlink() and p.stat().st_size > 0
+                    }
                     starter_files = [
                         p for p in sorted(starter_dir.rglob("*"))
                         if p.is_file() and not p.is_symlink() and "__pycache__" not in p.parts
@@ -308,7 +313,10 @@ def verify_course(root: Path) -> dict[str, Any]:
                                     }
                                 )
                         sol_match = solution_dir / rel_inside
-                        if sol_match.is_file() and sf.stat().st_size > 0 and _sha256(sf) == _sha256(sol_match):
+                        digest = _sha256(sf)
+                        if digest in solution_hashes or (
+                            sol_match.is_file() and sf.stat().st_size > 0 and digest == _sha256(sol_match)
+                        ):
                             errors.append(
                                 {
                                     "code": "IDENTICAL_STARTER_SOLUTION_LEAK",
